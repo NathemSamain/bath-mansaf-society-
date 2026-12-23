@@ -10,13 +10,17 @@ model is modified.
 
 Target (per ticker, sorted by date): r5 = close(t + 5 trading days) / close(t) - 1
   relative (primary, pre-registered): 1 if r5 beats the median r5 of all
-      tickers on date t, else 0. Rows whose |r5 - median| falls inside a band
-      are dropped; the band is the REL_BAND_SHARE quantile of |r5 - median|.
+      tickers on date t, else 0. The band is the REL_BAND_SHARE quantile of
+      |r5 - median|.
   absolute (secondary): 1 if r5 > 0, with a symmetric band at the
       ABS_BAND_SHARE quantile of |r5|.
   Each band is chosen on the first WF_INITIAL_TRAIN share of dates (inside
   the training data of the date split and of every walk-forward fold) and then
-  frozen for all rows.
+  frozen for all rows. Band rows (target return inside the band) are dropped
+  only from the rows a model is fit on, including the tuning fit rows. Every
+  row is labeled and evaluated (validation, test, tuning validation and
+  walk-forward), because whether a week ends near the median is only known
+  after the fact, so a real forecast cannot skip those weeks.
 
 Sampling
   weekly (primary): the last trading day of each week as t (non-overlapping).
@@ -259,8 +263,10 @@ def build_rows(panel: pd.DataFrame, sampling: str, start: str, end: str,
 
 def apply_band_labels(rows: pd.DataFrame, target: str) -> tuple[pd.DataFrame, dict]:
     """
-    Label by the sign of the target return and drop the band nearest zero.
-    The band is fixed from the first WF_INITIAL_TRAIN share of dates only.
+    Label every row by the sign of the target return and flag the band nearest
+    zero in `in_band`. No row is dropped here: fit_rows() removes band rows
+    from the rows a model is fit on, and every row is evaluated. The band is
+    fixed from the first WF_INITIAL_TRAIN share of dates only.
     """
     spec = TARGETS[target]
     ret = rows[spec["return"]]
@@ -270,20 +276,27 @@ def apply_band_labels(rows: pd.DataFrame, target: str) -> tuple[pd.DataFrame, di
     band = float(ret[in_band_period].abs().quantile(spec["band_share"]))
 
     keep = ret.abs() > band
-    labeled = rows[keep].copy()
+    labeled = rows.copy()
+    labeled["in_band"] = ~keep
     labeled[LABEL_COLUMN] = (labeled[spec["return"]] > 0).astype(int)
     labeled["prev_direction"] = (labeled[spec["past"]] > 0).astype(int)
 
     info = {
         "band_abs_return_pct": round(band * 100, 4),
         "band_chosen_on": [band_dates[0], band_dates[-1]],
-        "rows_before_band": int(len(rows)),
-        "rows_after_labeling": int(len(labeled)),
-        "dropped_share_band_period": round(float(1 - keep[in_band_period].mean()), 4),
-        "dropped_share_overall": round(float(1 - keep.mean()), 4),
+        "band_applied_to": "training (fit) rows only; all rows evaluated",
+        "rows_labeled": int(len(labeled)),
+        "band_rows": int((~keep).sum()),
+        "band_share_band_period": round(float(1 - keep[in_band_period].mean()), 4),
+        "band_share_overall": round(float(1 - keep.mean()), 4),
         "up_share": round(float(labeled[LABEL_COLUMN].mean()), 4),
     }
     return labeled.reset_index(drop=True), info
+
+
+def fit_rows(rows: pd.DataFrame) -> pd.DataFrame:
+    """Rows a model may be fit on: everything outside the near-zero band."""
+    return rows[~rows["in_band"]]
 
 
 def embargo(rows: pd.DataFrame, boundary: str) -> pd.DataFrame:
@@ -292,14 +305,17 @@ def embargo(rows: pd.DataFrame, boundary: str) -> pd.DataFrame:
 
 
 def date_split(df: pd.DataFrame) -> tuple[dict, dict]:
-    """70/15/15 split on unique dates, embargoed at both boundaries."""
+    """
+    70/15/15 split on unique dates, embargoed at both boundaries. Train keeps
+    fit rows only (band rows dropped); validation and test keep band rows.
+    """
     dates = np.sort(df["date"].unique())
     val_start = dates[int(len(dates) * tpm.TRAIN_RATIO)]
     test_start = dates[int(len(dates) * (tpm.TRAIN_RATIO + tpm.VAL_RATIO))]
     train = df[df["date"] < val_start]
     val = df[(df["date"] >= val_start) & (df["date"] < test_start)]
     splits = {
-        "train": embargo(train, val_start),
+        "train": fit_rows(embargo(train, val_start)),
         "validation": embargo(val, test_start),
         "test": df[df["date"] >= test_start],
     }
@@ -312,7 +328,7 @@ def date_split(df: pd.DataFrame) -> tuple[dict, dict]:
             "last": part["date"].max(),
             "up_share": round(float(part[LABEL_COLUMN].mean()), 4),
         }
-    info["train"]["embargoed_rows"] = int(len(train) - len(splits["train"]))
+    info["train"]["embargoed_or_band_rows"] = int(len(train) - len(splits["train"]))
     info["validation"]["embargoed_rows"] = int(len(val) - len(splits["validation"]))
     return splits, info
 
@@ -388,18 +404,23 @@ def walk_forward(df: pd.DataFrame, arms: dict):
     model family on its embargoed training window (older dates fit, newest
     TUNING_VALIDATION_SHARE validate, embargoed in between), refits the winner
     on the whole window and predicts the next block; out-of-sample predictions
-    are pooled in date order.
+    are pooled in date order. Band rows are dropped from fit rows only: the
+    tuning validation rows and the test block keep them.
     """
     dates = np.sort(df["date"].unique())
     blocks = np.array_split(dates[int(len(dates) * WF_INITIAL_TRAIN):], WF_FOLDS)
 
     parts, folds, preds, scores = [], [], {}, {}
     for i, block in enumerate(blocks, 1):
-        train = embargo(df[df["date"] < block[0]], block[0])
+        train_all = embargo(df[df["date"] < block[0]], block[0])
+        train = fit_rows(train_all)  # the final refit
         test = df[df["date"].isin(set(block))]
         parts.append(test)
-        older, inner_val = tpm.split_newest_dates(train, tpm.TUNING_VALIDATION_SHARE)
-        inner_train = embargo(older, inner_val["date"].min())
+        older, inner_val = tpm.split_newest_dates(
+            train_all, tpm.TUNING_VALIDATION_SHARE
+        )
+        inner_embargoed = embargo(older, inner_val["date"].min())
+        inner_train = fit_rows(inner_embargoed)
         fold = {"fold": i, "test_start": block[0], "test_end": block[-1],
                 "train_rows": int(len(train)), "test_rows": int(len(test)),
                 "test_weeks": int(test["week"].nunique()),
@@ -408,7 +429,7 @@ def walk_forward(df: pd.DataFrame, arms: dict):
                     "first": inner_val["date"].min(),
                     "last": inner_val["date"].max(),
                     "fit_rows": int(len(inner_train)),
-                    "embargoed_rows": int(len(older) - len(inner_train)),
+                    "embargoed_rows": int(len(older) - len(inner_embargoed)),
                 },
                 "mcc": {}, "params": {}}
         for arm, features in arms.items():
@@ -436,7 +457,7 @@ def walk_forward(df: pd.DataFrame, arms: dict):
         pooled[arm][MODEL_SHORT[name]] = score(
             y, pred, np.concatenate(scores[(arm, name)])
         )
-    first_train = df[df["date"] < blocks[0][0]]
+    first_train = fit_rows(df[df["date"] < blocks[0][0]])  # baselines' p_up
     return oos, preds, pooled, folds, first_train
 
 
@@ -563,18 +584,23 @@ def log_evaluation(title: str, ev: dict) -> None:
 
     lab = ev["labels"]
     logger.info(
-        f"Band: |return| > {lab['band_abs_return_pct']:.3f}% "
-        f"(chosen on {lab['band_chosen_on'][0]} -> {lab['band_chosen_on'][1]}, "
-        f"drops {lab['dropped_share_band_period'] * 100:.1f}% there, "
-        f"{lab['dropped_share_overall'] * 100:.1f}% overall)"
+        f"Band: |return| <= {lab['band_abs_return_pct']:.3f}% "
+        f"(chosen on {lab['band_chosen_on'][0]} -> {lab['band_chosen_on'][1]}; "
+        f"{lab['band_share_band_period'] * 100:.1f}% of rows there, "
+        f"{lab['band_share_overall'] * 100:.1f}% overall), applied to "
+        f"{lab['band_applied_to']}"
     )
     logger.info(
-        f"Rows after labeling: {lab['rows_after_labeling']} of "
-        f"{lab['rows_before_band']} (UP share {lab['up_share'] * 100:.1f}%)"
+        f"Rows labeled: {lab['rows_labeled']} ({lab['band_rows']} in the band; "
+        f"UP share {lab['up_share'] * 100:.1f}%)"
     )
     for name, s in ev["splits"].items():
-        extra = (f", embargoed {s['embargoed_rows']}"
-                 if "embargoed_rows" in s else "")
+        if "embargoed_or_band_rows" in s:
+            extra = f", embargoed or band {s['embargoed_or_band_rows']}"
+        elif "embargoed_rows" in s:
+            extra = f", embargoed {s['embargoed_rows']}"
+        else:
+            extra = ""
         logger.info(
             f"  {name:<10} {s['rows']:>6} rows  {s['weeks']:>4} weeks  "
             f"{s['first']} -> {s['last']}  UP {s['up_share'] * 100:.1f}%{extra}"
