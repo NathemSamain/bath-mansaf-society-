@@ -447,24 +447,114 @@
   "walk_forward": {
     "initial_train_share": 0.5,
     "folds": 5,
+    "tuning": {
+      "validation": "newest 20% of each fold's training dates",
+      "selection": "validation MCC; ties -> higher validation AUC, then earlier grid point",
+      "refit": "winner refit on the whole training window",
+      "grids": {
+        "Logistic Regression": [
+          {
+            "C": 0.001
+          },
+          {
+            "C": 0.01
+          },
+          {
+            "C": 0.1
+          },
+          {
+            "C": 1
+          },
+          {
+            "C": 10
+          }
+        ],
+        "Random Forest": [
+          {
+            "max_depth": 3,
+            "min_samples_leaf": 20
+          },
+          {
+            "max_depth": 3,
+            "min_samples_leaf": 50
+          },
+          {
+            "max_depth": 3,
+            "min_samples_leaf": 100
+          },
+          {
+            "max_depth": 3,
+            "min_samples_leaf": 200
+          },
+          {
+            "max_depth": 5,
+            "min_samples_leaf": 20
+          },
+          {
+            "max_depth": 5,
+            "min_samples_leaf": 50
+          },
+          {
+            "max_depth": 5,
+            "min_samples_leaf": 100
+          },
+          {
+            "max_depth": 5,
+            "min_samples_leaf": 200
+          },
+          {
+            "max_depth": 8,
+            "min_samples_leaf": 20
+          },
+          {
+            "max_depth": 8,
+            "min_samples_leaf": 50
+          },
+          {
+            "max_depth": 8,
+            "min_samples_leaf": 100
+          },
+          {
+            "max_depth": 8,
+            "min_samples_leaf": 200
+          },
+          {
+            "max_depth": null,
+            "min_samples_leaf": 20
+          },
+          {
+            "max_depth": null,
+            "min_samples_leaf": 50
+          },
+          {
+            "max_depth": null,
+            "min_samples_leaf": 100
+          },
+          {
+            "max_depth": null,
+            "min_samples_leaf": 200
+          }
+        ]
+      }
+    },
     "price": {
       "pooled": {
         "Logistic Regression": {
-          "accuracy": 0.4997,
-          "precision": 0.4943,
-          "recall": 0.2671,
-          "f1": 0.3468,
-          "mcc": -0.0036,
-          "auc": 0.4956,
+          "accuracy": 0.5027,
+          "precision": 0.5,
+          "recall": 0.2842,
+          "f1": 0.3624,
+          "mcc": 0.0034,
+          "auc": 0.5049,
           "n": 2944
         },
         "Random Forest": {
-          "accuracy": 0.4946,
-          "precision": 0.4902,
-          "recall": 0.4098,
-          "f1": 0.4464,
-          "mcc": -0.012,
-          "auc": 0.4964,
+          "accuracy": 0.501,
+          "precision": 0.4981,
+          "recall": 0.457,
+          "f1": 0.4767,
+          "mcc": 0.0016,
+          "auc": 0.507,
           "n": 2944
         }
       },
@@ -475,9 +565,31 @@
           "test_rows": 608,
           "test_start": "2026-04-30",
           "test_end": "2026-06-04",
+          "tuning_validation": {
+            "rows": 579,
+            "first": "2026-03-25",
+            "last": "2026-04-29"
+          },
           "mcc": {
-            "Logistic Regression": -0.0181,
+            "Logistic Regression": -0.0279,
             "Random Forest": -0.0228
+          },
+          "tuning": {
+            "Logistic Regression": {
+              "params": {
+                "C": 0.1
+              },
+              "val_mcc": 0.0252,
+              "val_auc": 0.5267
+            },
+            "Random Forest": {
+              "params": {
+                "max_depth": null,
+                "min_samples_leaf": 100
+              },
+              "val_mcc": 0.0326,
+              "val_auc": 0.4944
+            }
           }
         },
         {
@@ -486,9 +598,31 @@
           "test_rows": 637,
           "test_start": "2026-06-05",
           "test_end": "2026-07-13",
+          "tuning_validation": {
+            "rows": 720,
+            "first": "2026-04-23",
+            "last": "2026-06-04"
+          },
           "mcc": {
-            "Logistic Regression": -0.0994,
-            "Random Forest": -0.0707
+            "Logistic Regression": -0.0487,
+            "Random Forest": -0.1275
+          },
+          "tuning": {
+            "Logistic Regression": {
+              "params": {
+                "C": 0.001
+              },
+              "val_mcc": 0.0306,
+              "val_auc": 0.5039
+            },
+            "Random Forest": {
+              "params": {
+                "max_depth": 5,
+                "min_samples_leaf": 20
+              },
+              "val_mcc": 0.0195,
+              "val_auc": 0.5089
+            }
           }
         },
         {
@@ -497,9 +631,31 @@
           "test_rows": 593,
           "test_start": "2026-07-14",
           "test_end": "2026-08-14",
+          "tuning_validation": {
+            "rows": 878,
+            "first": "2026-05-21",
+            "last": "2026-07-13"
+          },
           "mcc": {
-            "Logistic Regression": 0.1324,
-            "Random Forest": 0.1055
+            "Logistic Regression": 0.1196,
+            "Random Forest": 0.1482
+          },
+          "tuning": {
+            "Logistic Regression": {
+              "params": {
+                "C": 0.01
+              },
+              "val_mcc": 0.0475,
+              "val_auc": 0.5114
+            },
+            "Random Forest": {
+              "params": {
+                "max_depth": null,
+                "min_samples_leaf": 20
+              },
+              "val_mcc": -0.0354,
+              "val_auc": 0.4761
+            }
           }
         },
         {
@@ -508,9 +664,31 @@
           "test_rows": 562,
           "test_start": "2026-08-17",
           "test_end": "2026-09-18",
+          "tuning_validation": {
+            "rows": 998,
+            "first": "2026-06-18",
+            "last": "2026-08-14"
+          },
           "mcc": {
-            "Logistic Regression": 0.0322,
-            "Random Forest": -0.0194
+            "Logistic Regression": 0.014,
+            "Random Forest": 0.0052
+          },
+          "tuning": {
+            "Logistic Regression": {
+              "params": {
+                "C": 0.001
+              },
+              "val_mcc": 0.0211,
+              "val_auc": 0.5117
+            },
+            "Random Forest": {
+              "params": {
+                "max_depth": null,
+                "min_samples_leaf": 50
+              },
+              "val_mcc": 0.0795,
+              "val_auc": 0.5356
+            }
           }
         },
         {
@@ -519,9 +697,31 @@
           "test_rows": 544,
           "test_start": "2026-09-21",
           "test_end": "2026-10-22",
+          "tuning_validation": {
+            "rows": 1052,
+            "first": "2026-07-20",
+            "last": "2026-09-18"
+          },
           "mcc": {
-            "Logistic Regression": -0.0444,
-            "Random Forest": -0.0581
+            "Logistic Regression": -0.0457,
+            "Random Forest": 0.0019
+          },
+          "tuning": {
+            "Logistic Regression": {
+              "params": {
+                "C": 0.01
+              },
+              "val_mcc": 0.1337,
+              "val_auc": 0.5584
+            },
+            "Random Forest": {
+              "params": {
+                "max_depth": 8,
+                "min_samples_leaf": 50
+              },
+              "val_mcc": 0.1086,
+              "val_auc": 0.5428
+            }
           }
         }
       ]
@@ -529,21 +729,21 @@
     "price+sent": {
       "pooled": {
         "Logistic Regression": {
-          "accuracy": 0.5051,
-          "precision": 0.5045,
-          "recall": 0.2664,
-          "f1": 0.3487,
-          "mcc": 0.0086,
-          "auc": 0.4962,
+          "accuracy": 0.5092,
+          "precision": 0.5117,
+          "recall": 0.2835,
+          "f1": 0.3648,
+          "mcc": 0.0178,
+          "auc": 0.5071,
           "n": 2944
         },
         "Random Forest": {
-          "accuracy": 0.5132,
-          "precision": 0.5124,
-          "recall": 0.4372,
-          "f1": 0.4718,
-          "mcc": 0.026,
-          "auc": 0.5095,
+          "accuracy": 0.5,
+          "precision": 0.4971,
+          "recall": 0.4617,
+          "f1": 0.4788,
+          "mcc": -0.0004,
+          "auc": 0.5039,
           "n": 2944
         }
       },
@@ -554,9 +754,31 @@
           "test_rows": 608,
           "test_start": "2026-04-30",
           "test_end": "2026-06-04",
+          "tuning_validation": {
+            "rows": 579,
+            "first": "2026-03-25",
+            "last": "2026-04-29"
+          },
           "mcc": {
-            "Logistic Regression": 0.023,
-            "Random Forest": -0.003
+            "Logistic Regression": 0.0024,
+            "Random Forest": -0.0294
+          },
+          "tuning": {
+            "Logistic Regression": {
+              "params": {
+                "C": 0.1
+              },
+              "val_mcc": 0.0094,
+              "val_auc": 0.5171
+            },
+            "Random Forest": {
+              "params": {
+                "max_depth": 8,
+                "min_samples_leaf": 50
+              },
+              "val_mcc": 0.0181,
+              "val_auc": 0.4948
+            }
           }
         },
         {
@@ -565,9 +787,31 @@
           "test_rows": 637,
           "test_start": "2026-06-05",
           "test_end": "2026-07-13",
+          "tuning_validation": {
+            "rows": 720,
+            "first": "2026-04-23",
+            "last": "2026-06-04"
+          },
           "mcc": {
-            "Logistic Regression": -0.0972,
-            "Random Forest": -0.0238
+            "Logistic Regression": -0.0393,
+            "Random Forest": -0.1172
+          },
+          "tuning": {
+            "Logistic Regression": {
+              "params": {
+                "C": 0.001
+              },
+              "val_mcc": 0.0397,
+              "val_auc": 0.508
+            },
+            "Random Forest": {
+              "params": {
+                "max_depth": 3,
+                "min_samples_leaf": 100
+              },
+              "val_mcc": 0.0276,
+              "val_auc": 0.5213
+            }
           }
         },
         {
@@ -576,9 +820,31 @@
           "test_rows": 593,
           "test_start": "2026-07-14",
           "test_end": "2026-08-14",
+          "tuning_validation": {
+            "rows": 878,
+            "first": "2026-05-21",
+            "last": "2026-07-13"
+          },
           "mcc": {
-            "Logistic Regression": 0.1216,
-            "Random Forest": 0.0775
+            "Logistic Regression": 0.1188,
+            "Random Forest": 0.0929
+          },
+          "tuning": {
+            "Logistic Regression": {
+              "params": {
+                "C": 0.01
+              },
+              "val_mcc": 0.0428,
+              "val_auc": 0.5156
+            },
+            "Random Forest": {
+              "params": {
+                "max_depth": 3,
+                "min_samples_leaf": 20
+              },
+              "val_mcc": -0.0316,
+              "val_auc": 0.4877
+            }
           }
         },
         {
@@ -587,9 +853,31 @@
           "test_rows": 562,
           "test_start": "2026-08-17",
           "test_end": "2026-09-18",
+          "tuning_validation": {
+            "rows": 998,
+            "first": "2026-06-18",
+            "last": "2026-08-14"
+          },
           "mcc": {
-            "Logistic Regression": 0.0923,
-            "Random Forest": 0.068
+            "Logistic Regression": 0.0732,
+            "Random Forest": 0.0318
+          },
+          "tuning": {
+            "Logistic Regression": {
+              "params": {
+                "C": 0.01
+              },
+              "val_mcc": 0.0097,
+              "val_auc": 0.521
+            },
+            "Random Forest": {
+              "params": {
+                "max_depth": 3,
+                "min_samples_leaf": 50
+              },
+              "val_mcc": 0.0888,
+              "val_auc": 0.5241
+            }
           }
         },
         {
@@ -598,13 +886,35 @@
           "test_rows": 544,
           "test_start": "2026-09-21",
           "test_end": "2026-10-22",
+          "tuning_validation": {
+            "rows": 1052,
+            "first": "2026-07-20",
+            "last": "2026-09-18"
+          },
           "mcc": {
-            "Logistic Regression": -0.0335,
+            "Logistic Regression": -0.029,
             "Random Forest": 0.0209
+          },
+          "tuning": {
+            "Logistic Regression": {
+              "params": {
+                "C": 0.01
+              },
+              "val_mcc": 0.1315,
+              "val_auc": 0.5476
+            },
+            "Random Forest": {
+              "params": {
+                "max_depth": 5,
+                "min_samples_leaf": 50
+              },
+              "val_mcc": 0.0858,
+              "val_auc": 0.5464
+            }
           }
         }
       ]
     }
   },
-  "created_at": "2026-11-17T19:14:41Z"
+  "created_at": "2026-11-17T19:48:09Z"
 }

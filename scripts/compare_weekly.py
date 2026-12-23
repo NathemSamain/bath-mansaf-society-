@@ -40,9 +40,14 @@ Runs
   (b) Finnhub window:  price vs price+HL vs price+sent (2025-11-01 on)
 
 Evaluation per run x target x sampling: 70/15/15 date split (all tickers of a
-date together) and expanding-window walk-forward with pooled out-of-sample
-predictions; baselines Always-UP, Persistence (direction of the 5 trading days
-ending at t, i.e. the previous week's label) and Random; MCC headline, plus
+date together; fixed hyperparameters) and expanding-window walk-forward with
+pooled out-of-sample predictions. Each walk-forward fold tunes LR (C) and RF
+(max_depth, min_samples_leaf) inside its training window: the older 80% of
+its dates (embargoed before the validation block) fit every grid point, the
+newest 20% pick the best by MCC, and the winner is refit on the whole window.
+Every feature set goes through the identical tuning procedure. Baselines
+Always-UP, Persistence (direction of the 5 trading days ending at t, i.e. the
+previous week's label) and Random; MCC headline, plus
 AUC. For each feature set vs price, a paired bootstrap over whole weeks gives
 the MCC difference with a 95% interval. Permutation importance of the
 price+sent Random Forest on the test split shows where sentiment ranks.
@@ -316,19 +321,30 @@ def date_split(df: pd.DataFrame) -> tuple[dict, dict]:
 # Models and metrics
 # ---------------------------------------------------------------------------
 
-def train_regularized_forest(X_train: np.ndarray, y_train: np.ndarray) -> RandomForestClassifier:
+def train_regularized_forest(
+    X_train: np.ndarray, y_train: np.ndarray, **params
+) -> RandomForestClassifier:
+    """RF_PARAMS, with any tuned parameters (max_depth, min_samples_leaf) on top."""
     model = RandomForestClassifier(
-        **RF_PARAMS, random_state=tpm.RANDOM_SEED, n_jobs=-1
+        **{**RF_PARAMS, **params}, random_state=tpm.RANDOM_SEED, n_jobs=-1
     )
     model.fit(X_train, y_train)
     return model
 
 
+TRAINERS = {
+    "Logistic Regression": tpm.train_logistic_regression,
+    "Random Forest": train_regularized_forest,
+}
+PARAM_GRIDS = {
+    "Logistic Regression": tpm.LR_PARAM_GRID,
+    "Random Forest": tpm.RF_PARAM_GRID,
+}
+
+
 def fit_models(X_train, y_train) -> dict:
-    return {
-        "Logistic Regression": tpm.train_logistic_regression(X_train, y_train),
-        "Random Forest": train_regularized_forest(X_train, y_train),
-    }
+    """Every model family with its fixed hyperparameters (date split)."""
+    return {name: train(X_train, y_train) for name, train in TRAINERS.items()}
 
 
 def score(y: np.ndarray, pred: np.ndarray, scores) -> dict:
@@ -368,9 +384,11 @@ def evaluate_split(splits: dict, arms: dict) -> tuple[dict, dict, dict]:
 
 def walk_forward(df: pd.DataFrame, arms: dict):
     """
-    Expanding-window walk-forward over unique dates. Each fold trains on the
-    embargoed earlier rows and predicts the next block; out-of-sample
-    predictions are pooled in date order.
+    Expanding-window walk-forward over unique dates. Each fold tunes every
+    model family on its embargoed training window (older dates fit, newest
+    TUNING_VALIDATION_SHARE validate, embargoed in between), refits the winner
+    on the whole window and predicts the next block; out-of-sample predictions
+    are pooled in date order.
     """
     dates = np.sort(df["date"].unique())
     blocks = np.array_split(dates[int(len(dates) * WF_INITIAL_TRAIN):], WF_FOLDS)
@@ -380,21 +398,34 @@ def walk_forward(df: pd.DataFrame, arms: dict):
         train = embargo(df[df["date"] < block[0]], block[0])
         test = df[df["date"].isin(set(block))]
         parts.append(test)
+        older, inner_val = tpm.split_newest_dates(train, tpm.TUNING_VALIDATION_SHARE)
+        inner_train = embargo(older, inner_val["date"].min())
         fold = {"fold": i, "test_start": block[0], "test_end": block[-1],
                 "train_rows": int(len(train)), "test_rows": int(len(test)),
-                "test_weeks": int(test["week"].nunique()), "mcc": {}}
+                "test_weeks": int(test["week"].nunique()),
+                "tuning_validation": {
+                    "rows": int(len(inner_val)),
+                    "first": inner_val["date"].min(),
+                    "last": inner_val["date"].max(),
+                    "fit_rows": int(len(inner_train)),
+                    "embargoed_rows": int(len(older) - len(inner_train)),
+                },
+                "mcc": {}, "params": {}}
         for arm, features in arms.items():
-            X_train, y_train = tpm.prepare_matrices(train, features)
             X_test, y_test = tpm.prepare_matrices(test, features)
-            for name, model in fit_models(X_train, y_train).items():
+            for name, train_fn in TRAINERS.items():
+                model, chosen = tpm.tune_and_refit(
+                    train_fn, PARAM_GRIDS[name], inner_train, inner_val, train,
+                    features,
+                )
                 pred = model.predict(X_test)
                 preds.setdefault((arm, name), []).append(pred)
                 scores.setdefault((arm, name), []).append(
                     tpm.positive_scores(model, X_test)
                 )
-                fold["mcc"][f"{arm}: {MODEL_SHORT[name]}"] = (
-                    tpm.compute_metrics(y_test, pred)["mcc"]
-                )
+                key = f"{arm}: {MODEL_SHORT[name]}"
+                fold["mcc"][key] = tpm.compute_metrics(y_test, pred)["mcc"]
+                fold["params"][key] = chosen
         folds.append(fold)
 
     oos = pd.concat(parts, ignore_index=True)
@@ -578,6 +609,19 @@ def log_evaluation(title: str, ev: dict) -> None:
             + "  ".join(f"{f['mcc'][k]:>+15.4f}" for k in keys)
         )
 
+    logger.info(f"Walk-forward tuned hyperparameters (validation = newest "
+                f"{tpm.TUNING_VALIDATION_SHARE:.0%} of each training window; "
+                f"val MCC in brackets):")
+    for f in folds:
+        v = f["tuning_validation"]
+        logger.info(f"  Fold {f['fold']}  val {v['first']} -> {v['last']} "
+                    f"({v['rows']} rows, fit {v['fit_rows']}, "
+                    f"embargoed {v['embargoed_rows']})")
+        for k in keys:
+            t = f["params"][k]
+            logger.info(f"    {k:<16} {tpm.format_params(t['params']):<20} "
+                        f"[{t['val_mcc']:+.4f}]  test {f['mcc'][k]:+.4f}")
+
     logger.info("MCC delta vs price (paired week bootstrap, "
                 f"{BOOTSTRAP_ITERATIONS} iterations):")
     logger.info(f"  {'Feature set':<11} {'Model':<5} {'Scope':<12} {'Observed':>9} "
@@ -707,7 +751,16 @@ def run_comparison():
             "permutation_repeats": PERMUTATION_REPEATS,
             "random_forest": RF_PARAMS,
             "logistic_regression": "StandardScaler + LogisticRegression(class_weight='balanced')",
-            "calibration": "none (no model selection; both models reported)",
+            "calibration": "none (both models reported)",
+            "walk_forward_tuning": {
+                "validation": f"newest {tpm.TUNING_VALIDATION_SHARE:.0%} of each "
+                              "fold's training dates; fit rows embargoed before it",
+                "selection": "validation MCC; ties -> higher validation AUC, then "
+                             "earlier grid point",
+                "refit": "winner refit on the whole (embargoed) training window",
+                "grids": PARAM_GRIDS,
+                "date_split": "not tuned (random_forest / logistic_regression above)",
+            },
         },
         "news_window": news_window,
         "runs": {name: {"start": r["start"], "end": r["end"], "feature_sets": r["arms"]}

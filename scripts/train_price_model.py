@@ -160,6 +160,18 @@ CALIBRATION_METHOD = "sigmoid"
 # out-of-sample for both the model and its calibrator.
 CALIBRATION_SHARE = 0.20
 
+# Walk-forward hyperparameter tuning (compare_sentiment_pilot.py and
+# compare_weekly.py; the production model is not tuned). Each training window
+# is split by date like the calibration split: the older dates fit every grid
+# point, the newest TUNING_VALIDATION_SHARE score it by MCC.
+TUNING_VALIDATION_SHARE = 0.20
+LR_PARAM_GRID = [{"C": c} for c in (0.001, 0.01, 0.1, 1, 10)]
+RF_PARAM_GRID = [
+    {"max_depth": depth, "min_samples_leaf": leaf}
+    for depth in (3, 5, 8, None)
+    for leaf in (20, 50, 100, 200)
+]
+
 # PostgREST caps a single response at 1000 rows.
 PAGE_SIZE = 1000
 
@@ -694,24 +706,32 @@ def baseline_predictions(
 # Models
 # ---------------------------------------------------------------------------
 
-def train_logistic_regression(X_train: np.ndarray, y_train: np.ndarray) -> Pipeline:
+def train_logistic_regression(
+    X_train: np.ndarray, y_train: np.ndarray, C: float = 1.0
+) -> Pipeline:
     """Train a logistic regression model with feature scaling."""
     model = Pipeline([
         ("scaler", StandardScaler()),
         ("model", LogisticRegression(
-            max_iter=5000, class_weight="balanced", random_state=RANDOM_SEED
+            C=C, max_iter=5000, class_weight="balanced", random_state=RANDOM_SEED
         )),
     ])
     model.fit(X_train, y_train)
     return model
 
 
-def train_random_forest(X_train: np.ndarray, y_train: np.ndarray) -> RandomForestClassifier:
+def train_random_forest(
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    max_depth: int | None = 10,
+    min_samples_leaf: int = 1,
+) -> RandomForestClassifier:
     """Train a random forest model."""
     model = RandomForestClassifier(
         n_estimators=100,
-        max_depth=10,
+        max_depth=max_depth,
         min_samples_split=5,
+        min_samples_leaf=min_samples_leaf,
         random_state=RANDOM_SEED,
         n_jobs=-1,
     )
@@ -719,18 +739,52 @@ def train_random_forest(X_train: np.ndarray, y_train: np.ndarray) -> RandomFores
     return model
 
 
-def split_calibration_window(
-    train_df: pd.DataFrame,
+def split_newest_dates(
+    df: pd.DataFrame, share: float
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
-    Split a training window by date, without shuffling: the older
-    (1 - CALIBRATION_SHARE) of its dates fit the model, the newest
-    CALIBRATION_SHARE fit the calibrator. Every ticker of a date stays on one
-    side.
+    Split rows by date, without shuffling: (older dates, newest `share` of the
+    dates). Every ticker of a date stays on one side.
     """
-    dates = np.sort(train_df["date"].unique())
-    cut = dates[int(len(dates) * (1 - CALIBRATION_SHARE))]
-    return train_df[train_df["date"] < cut], train_df[train_df["date"] >= cut]
+    dates = np.sort(df["date"].unique())
+    cut = dates[int(len(dates) * (1 - share))]
+    return df[df["date"] < cut], df[df["date"] >= cut]
+
+
+def tune_and_refit(
+    train_fn,
+    param_grid: list[dict],
+    inner_train: pd.DataFrame,
+    inner_val: pd.DataFrame,
+    full_train: pd.DataFrame,
+    feature_columns: list[str],
+):
+    """
+    Fit train_fn(X, y, **params) on inner_train for every grid point, score it
+    by MCC on inner_val, then refit the winner on full_train. Ties on
+    validation MCC go to the higher validation AUC, then the earlier grid point.
+    Returns (refit estimator, {"params", "val_mcc", "val_auc"}).
+    """
+    X_tr, y_tr = prepare_matrices(inner_train, feature_columns)
+    X_val, y_val = prepare_matrices(inner_val, feature_columns)
+    best_key, best = None, None
+    for params in param_grid:
+        model = train_fn(X_tr, y_tr, **params)
+        mcc = float(matthews_corrcoef(y_val, model.predict(X_val)))
+        auc = compute_auc(y_val, positive_scores(model, X_val))
+        key = (mcc, -np.inf if auc is None else auc)
+        if best_key is None or key > best_key:
+            best_key = key
+            best = {"params": params, "val_mcc": round(mcc, 4), "val_auc": auc}
+    X_full, y_full = prepare_matrices(full_train, feature_columns)
+    return train_fn(X_full, y_full, **best["params"]), best
+
+
+def format_params(params: dict) -> str:
+    """Compact hyperparameter label for logs, e.g. 'C=0.01' or 'depth=5 leaf=50'."""
+    short = {"max_depth": "depth", "min_samples_leaf": "leaf"}
+    return " ".join(f"{short.get(k, k)}={v:g}" if isinstance(v, float)
+                    else f"{short.get(k, k)}={v}" for k, v in params.items())
 
 
 def fit_calibrated(
@@ -740,7 +794,7 @@ def fit_calibrated(
     Train with train_fn(X, y) on the older dates of train_df and calibrate on
     its newest CALIBRATION_SHARE of dates. Returns (estimator, calibrated_flag).
     """
-    fit_df, calib_df = split_calibration_window(train_df)
+    fit_df, calib_df = split_newest_dates(train_df, CALIBRATION_SHARE)
     X_fit, y_fit = prepare_matrices(fit_df, feature_columns)
     X_cal, y_cal = prepare_matrices(calib_df, feature_columns)
     return calibrate_model(train_fn(X_fit, y_fit), X_cal, y_cal)
@@ -950,7 +1004,7 @@ def train_model():
     logger.info("Training Baseline Models")
     logger.info("-" * 60)
 
-    fit_df, calib_df = split_calibration_window(train_df)
+    fit_df, calib_df = split_newest_dates(train_df, CALIBRATION_SHARE)
     calibration_info = {
         "method": CALIBRATION_METHOD,
         "share_of_training_dates": CALIBRATION_SHARE,

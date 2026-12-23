@@ -17,7 +17,10 @@ full 5-year table would mostly measure rows with no coverage. This script:
      feature sets on the exact same rows and splits:
        - 70/15/15 date split (same protocol as train_price_model.py)
        - expanding-window walk-forward, pooling out-of-sample predictions, which
-         gives a larger evaluation sample than the ~15% test slice.
+         gives a larger evaluation sample than the ~15% test slice. Each fold
+         tunes LR (C) and RF (max_depth, min_samples_leaf) on the newest 20%
+         of its training dates by MCC, then refits on the whole window. Both
+         feature sets go through the identical tuning procedure.
 
 Nothing here overwrites the production model; the report is written to
 REPORT_PATH.
@@ -163,16 +166,17 @@ def fetch_probability_features(supabase) -> pd.DataFrame:
     return probs
 
 
-# The same two model families as the production pipeline.
+# The same two model families as the production pipeline, and the grids each
+# walk-forward fold tunes them over.
 TRAINERS = {
     "Logistic Regression": tpm.train_logistic_regression,
     "Random Forest": tpm.train_random_forest,
 }
-
-
-def fit_models(X_train, y_train) -> dict:
-    """Fit every model family on (X_train, y_train), uncalibrated."""
-    return {name: train(X_train, y_train) for name, train in TRAINERS.items()}
+PARAM_GRIDS = {
+    "Logistic Regression": tpm.LR_PARAM_GRID,
+    "Random Forest": tpm.RF_PARAM_GRID,
+}
+SHORT = {"Logistic Regression": "LR", "Random Forest": "RF"}
 
 
 def evaluate_split(train_df, val_df, test_df, features: list[str]) -> dict:
@@ -208,8 +212,10 @@ def evaluate_split(train_df, val_df, test_df, features: list[str]) -> dict:
 
 def evaluate_walk_forward(df: pd.DataFrame, features: list[str]) -> dict:
     """
-    Expanding-window walk-forward over unique dates. Each fold trains on all
-    earlier dates and predicts the next block; out-of-sample predictions are
+    Expanding-window walk-forward over unique dates. Each fold tunes every
+    model family inside its training window (older 80% of its dates fit each
+    grid point, newest 20% pick the best by MCC), refits the winner on the
+    whole window and predicts the next block. Out-of-sample predictions are
     pooled so metrics use every post-warmup row.
     """
     df = df.sort_values(["date", "ticker"]).reset_index(drop=True)
@@ -222,18 +228,28 @@ def evaluate_walk_forward(df: pd.DataFrame, features: list[str]) -> dict:
     for i, block in enumerate(blocks, 1):
         train = df[df["date"] < block[0]]
         test = df[df["date"].isin(set(block))]
-        X_train, y_train = tpm.prepare_matrices(train, features)
+        inner_train, inner_val = tpm.split_newest_dates(
+            train, tpm.TUNING_VALIDATION_SHARE
+        )
         X_test, y_test = tpm.prepare_matrices(test, features)
 
         fold = {"fold": i, "train_rows": len(train), "test_rows": len(test),
-                "test_start": block[0], "test_end": block[-1], "mcc": {}}
-        for name, model in fit_models(X_train, y_train).items():
+                "test_start": block[0], "test_end": block[-1],
+                "tuning_validation": {"rows": len(inner_val),
+                                      "first": inner_val["date"].min(),
+                                      "last": inner_val["date"].max()},
+                "mcc": {}, "tuning": {}}
+        for name, train_fn in TRAINERS.items():
+            model, chosen = tpm.tune_and_refit(
+                train_fn, PARAM_GRIDS[name], inner_train, inner_val, train, features
+            )
             pred = model.predict(X_test)
             p = pooled.setdefault(name, {"y": [], "pred": [], "score": []})
             p["y"].extend(y_test)
             p["pred"].extend(pred)
             p["score"].extend(tpm.positive_scores(model, X_test))
             fold["mcc"][name] = tpm.compute_metrics(y_test, pred)["mcc"]
+            fold["tuning"][name] = chosen
         folds.append(fold)
 
     summary = {}
@@ -259,10 +275,24 @@ def log_comparison(split_results: dict, wf_results: dict, baselines: dict) -> No
         })
     for arm, res in wf_results.items():
         for name, m in res["pooled"].items():
-            short = "LR" if name.startswith("Logistic") else "RF"
-            rows.append({"model": f"{arm}: {short}", "split": "WalkFwd OOS",
+            rows.append({"model": f"{arm}: {SHORT[name]}", "split": "WalkFwd OOS",
                          "metrics": m})
     tpm.print_comparison_table(rows)
+
+
+def log_tuning(arm: str, wf: dict) -> None:
+    """Hyperparameters each walk-forward fold chose, with their validation MCC."""
+    logger.info(f"Walk-forward tuning, '{arm}' (validation = newest "
+                f"{tpm.TUNING_VALIDATION_SHARE:.0%} of each training window):")
+    for f in wf["folds"]:
+        v = f["tuning_validation"]
+        chosen = "  ".join(
+            f"{SHORT[name]} {tpm.format_params(t['params']):<19} "
+            f"(val MCC {t['val_mcc']:+.4f}, test MCC {f['mcc'][name]:+.4f})"
+            for name, t in f["tuning"].items()
+        )
+        logger.info(f"  Fold {f['fold']}  val {v['first']} -> {v['last']}  "
+                    f"test {f['test_start']} -> {f['test_end']}  {chosen}")
 
 
 def run_pilot():
@@ -317,6 +347,7 @@ def run_pilot():
         logger.info("-" * 60)
         split_results[arm] = evaluate_split(train_df, val_df, test_df, features)
         wf_results[arm] = evaluate_walk_forward(df, features)
+        log_tuning(arm, wf_results[arm])
 
     log_comparison(split_results, wf_results, baselines)
 
@@ -348,7 +379,16 @@ def run_pilot():
         "test_baselines": baselines,
         "split_results": split_results,
         "walk_forward": {"initial_train_share": WF_INITIAL_TRAIN,
-                         "folds": WF_FOLDS, **{a: r for a, r in wf_results.items()}},
+                         "folds": WF_FOLDS,
+                         "tuning": {
+                             "validation": f"newest {tpm.TUNING_VALIDATION_SHARE:.0%} "
+                                           "of each fold's training dates",
+                             "selection": "validation MCC; ties -> higher validation "
+                                          "AUC, then earlier grid point",
+                             "refit": "winner refit on the whole training window",
+                             "grids": PARAM_GRIDS,
+                         },
+                         **{a: r for a, r in wf_results.items()}},
         "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     REPORT_PATH.parent.mkdir(exist_ok=True)
