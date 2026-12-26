@@ -773,6 +773,9 @@ def tune_and_refit(
         mcc = float(matthews_corrcoef(y_val, model.predict(X_val)))
         auc = compute_auc(y_val, positive_scores(model, X_val))
         key = (mcc, -np.inf if auc is None else auc)
+        # Deterministic tie-break: the grid is scanned in order and a candidate
+        # replaces the best only if strictly better, so exact ties on
+        # (validation MCC, validation AUC) keep the first grid point.
         if best_key is None or key > best_key:
             best_key = key
             best = {"params": params, "val_mcc": round(mcc, 4), "val_auc": auc}

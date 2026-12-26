@@ -56,13 +56,34 @@ AUC. For each feature set vs price, a paired bootstrap over whole weeks gives
 the MCC difference with a 95% interval. Permutation importance of the
 price+sent Random Forest on the test split shows where sentiment ranks.
 
+Determinism: two runs on the same inputs write an identical report, apart
+from created_at.
+  - The panel is stable-sorted by (date, ticker) right after loading, so the
+    order rows come back from the database cannot matter.
+  - Every RNG gets SEED explicitly: the forests, the Random baseline, the
+    bootstrap and permutation importance.
+  - Random Forests fit in parallel but predict with n_jobs=1. A parallel
+    predict_proba adds the trees' outputs in thread-completion order, which
+    changes the scores' last bits from run to run.
+  - Tuning ties go to the first grid point (see tpm.tune_and_refit).
+  - Market features come from a committed snapshot (MARKET_SNAPSHOT), not a
+    fresh download. Yahoo serves slightly different dividend-adjusted SPY/QQQ
+    closes on almost every download, so downloading alone made otherwise
+    identical runs differ.
+  - The report fingerprints both inputs (the DB panel and the market
+    snapshot), so any change between two reports can be traced to the code or
+    to the data.
+
 Usage:
-    python scripts/compare_weekly.py
+    python scripts/compare_weekly.py                    # market data from the snapshot
+    python scripts/compare_weekly.py --refresh-market   # re-download and rewrite it
 """
 
 import sys
 import json
+import hashlib
 import logging
+import argparse
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -106,6 +127,10 @@ WF_FOLDS = 5
 BOOTSTRAP_ITERATIONS = 2000
 PERMUTATION_REPEATS = 30
 
+# The one seed, passed explicitly to every RNG (forests, Random baseline,
+# bootstrap, permutation importance). Nothing uses np.random's global state.
+SEED = tpm.RANDOM_SEED
+
 # Shallow trees with large leaves: the signal, if any, is weak, so the forest
 # must not be able to memorize individual weeks.
 RF_PARAMS = {
@@ -128,6 +153,8 @@ FEATURE_SELECT = ", ".join(
     ["date", *tpm.RAW_FETCH_COLUMNS, "news_count", "avg_sentiment_score"]
 )
 REPORT_PATH = Path("models") / "weekly_comparison_report.json"
+# Repo-relative, so runs from any working directory read the same snapshot.
+MARKET_SNAPSHOT = Path(__file__).resolve().parent.parent / "data" / "market_features.csv"
 
 
 # ---------------------------------------------------------------------------
@@ -146,10 +173,14 @@ def fetch_stock_rows(supabase, table: str, columns: str, stock_id: str) -> list[
 
 
 def load_panel(supabase) -> pd.DataFrame:
-    """Daily prices (with high/low) joined to stored features, every active ticker."""
+    """
+    Daily prices (with high/low) joined to stored features, every active
+    ticker. Returned stable-sorted by (date, ticker) with a fresh index, so
+    nothing downstream depends on the order the database returned rows in.
+    """
     stocks = (
         supabase.table("stocks").select("id, ticker").eq("is_active", True)
-        .execute().data
+        .order("ticker").execute().data
     )
     frames, fetched = [], {"prices_daily": [], "features_daily": []}
     for s in stocks:
@@ -176,11 +207,59 @@ def load_panel(supabase) -> pd.DataFrame:
     numeric = ["high", "low", "close", *tpm.RAW_FETCH_COLUMNS,
                "news_count", "avg_sentiment_score"]
     df[numeric] = df[numeric].apply(pd.to_numeric, errors="coerce")
+    df = df.sort_values(["date", "ticker"], kind="stable").reset_index(drop=True)
     logger.info(
         f"Loaded {len(df)} daily rows for {df['ticker'].nunique()} tickers "
         f"({df['date'].min()} -> {df['date'].max()})"
     )
     return df
+
+
+def read_market_snapshot() -> pd.DataFrame:
+    return pd.read_csv(MARKET_SNAPSHOT, dtype={"date": str},
+                       float_precision="round_trip")
+
+
+def load_market_features(min_date: str, max_date: str, refresh: bool) -> pd.DataFrame | None:
+    """
+    SPY/QQQ/VIX features from the committed snapshot, so every run sees the
+    same values. Yahoo serves slightly different dividend-adjusted closes on
+    each download (most SPY/QQQ rows move by up to ~1e-4 percentage points), and
+    that alone made otherwise identical runs differ. The snapshot is
+    (re)downloaded with tpm.fetch_market_features only when it is missing, does
+    not span [min_date, max_date], or refresh is set; this run then uses the
+    values as read back from the file, exactly what the next run will read.
+    """
+    if MARKET_SNAPSHOT.exists() and not refresh:
+        market = read_market_snapshot()
+        if market["date"].min() <= min_date and market["date"].max() >= max_date:
+            logger.info(f"Market features from snapshot {MARKET_SNAPSHOT.name} "
+                        f"({market['date'].min()} -> {market['date'].max()})")
+            return market
+        logger.warning(f"Market snapshot spans {market['date'].min()} -> "
+                       f"{market['date'].max()}, not {min_date} -> {max_date}; "
+                       f"downloading a new one")
+
+    market = tpm.fetch_market_features(min_date, max_date)
+    if market is None:
+        return None
+    MARKET_SNAPSHOT.parent.mkdir(exist_ok=True)
+    market.to_csv(MARKET_SNAPSHOT, index=False, lineterminator="\n")
+    reread = read_market_snapshot()
+    if not np.array_equal(market[MARKET_FEATURES].to_numpy(float),
+                          reread[MARKET_FEATURES].to_numpy(float), equal_nan=True):
+        logger.error(f"{MARKET_SNAPSHOT} does not round-trip exactly. Aborting.")
+        sys.exit(1)
+    logger.info(f"Downloaded market features and saved the snapshot to {MARKET_SNAPSHOT}")
+    return reread
+
+
+def fingerprint(df: pd.DataFrame) -> dict:
+    """Row count and SHA-256 of a frame's values (columns in name order), for the report."""
+    cols = sorted(df.columns)
+    hashed = pd.util.hash_pandas_object(df[cols], index=False).values
+    return {"rows": int(len(df)),
+            "sha256": hashlib.sha256(hashed.tobytes()).hexdigest()}
 
 
 def add_targets(df: pd.DataFrame) -> pd.DataFrame:
@@ -222,7 +301,7 @@ def add_sentiment_features(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     news, window = pilot.restrict_to_news_window(
         df[["ticker", "date", "news_count", "avg_sentiment_score"]]
     )
-    news = news.sort_values(["ticker", "date"])
+    news = news.sort_values(["ticker", "date"], kind="stable")
     by_ticker = news.groupby("ticker")
     news["sent_mean_5d"] = by_ticker["avg_sentiment_score"].transform(
         lambda s: s.rolling(SENT_WINDOW).mean()
@@ -254,7 +333,7 @@ def build_rows(panel: pd.DataFrame, sampling: str, start: str, end: str,
         rows = panel
     rows = rows[(rows["date"] >= start) & (rows["date"] <= end)]
     rows = rows.dropna(subset=features + ["r5", "excess", "r5_past", "excess_past"])
-    return rows.sort_values(["date", "ticker"]).reset_index(drop=True)
+    return rows.sort_values(["date", "ticker"], kind="stable").reset_index(drop=True)
 
 
 # ---------------------------------------------------------------------------
@@ -340,11 +419,22 @@ def date_split(df: pd.DataFrame) -> tuple[dict, dict]:
 def train_regularized_forest(
     X_train: np.ndarray, y_train: np.ndarray, **params
 ) -> RandomForestClassifier:
-    """RF_PARAMS, with any tuned parameters (max_depth, min_samples_leaf) on top."""
+    """
+    RF_PARAMS, with any tuned parameters (max_depth, min_samples_leaf) on top.
+
+    Fitting in parallel is deterministic: every tree gets its seed before the
+    threads start, and estimators_ keeps the trees in creation order. Predicting in parallel is
+    not: predict_proba adds the trees' outputs under a lock in whatever order
+    the threads finish, so the scores' last bits change from run to run (up to
+    about 3e-16). Shallow trees give many exactly tied scores, so that noise
+    reorders ties and moves AUC, near-tied tuning choices and permutation
+    importance. So predict with n_jobs=1, which sums the trees in order.
+    """
     model = RandomForestClassifier(
-        **{**RF_PARAMS, **params}, random_state=tpm.RANDOM_SEED, n_jobs=-1
+        **{**RF_PARAMS, **params}, random_state=SEED, n_jobs=-1
     )
     model.fit(X_train, y_train)
+    model.set_params(n_jobs=1)
     return model
 
 
@@ -373,7 +463,7 @@ def score(y: np.ndarray, pred: np.ndarray, scores) -> dict:
 
 def baselines(train: pd.DataFrame, rows: pd.DataFrame) -> dict:
     p_up = float(train[LABEL_COLUMN].mean())
-    rng = np.random.default_rng(tpm.RANDOM_SEED)
+    rng = np.random.default_rng(SEED)
     y = rows[LABEL_COLUMN].values.astype(int)
     preds = tpm.baseline_predictions(rows, p_up, int(round(p_up)), rng)
     return {name: score(y, pred, None) for name, pred in preds.items()}
@@ -435,6 +525,7 @@ def walk_forward(df: pd.DataFrame, arms: dict):
         for arm, features in arms.items():
             X_test, y_test = tpm.prepare_matrices(test, features)
             for name, train_fn in TRAINERS.items():
+                # Ties on validation (MCC, then AUC) go to the first grid point.
                 model, chosen = tpm.tune_and_refit(
                     train_fn, PARAM_GRIDS[name], inner_train, inner_val, train,
                     features,
@@ -491,7 +582,7 @@ def paired_bootstrap(y, base_pred, arm_pred, weeks) -> dict:
     n = len(uniq)
     base = confusion_by_week(y, base_pred, week_idx, n)
     arm = confusion_by_week(y, arm_pred, week_idx, n)
-    rng = np.random.default_rng(tpm.RANDOM_SEED)
+    rng = np.random.default_rng(SEED)
     draws = rng.multinomial(n, np.full(n, 1 / n), size=BOOTSTRAP_ITERATIONS)
     diff = mcc_from_counts(draws @ arm) - mcc_from_counts(draws @ base)
     low, high = np.percentile(diff, [2.5, 97.5])
@@ -528,7 +619,7 @@ def sentiment_importance(model, test: pd.DataFrame, features: list[str]) -> dict
     for metric, scorer in (("auc", "roc_auc"), ("mcc", make_scorer(matthews_corrcoef))):
         r = permutation_importance(
             model, X, y, scoring=scorer, n_repeats=PERMUTATION_REPEATS,
-            random_state=tpm.RANDOM_SEED,
+            random_state=SEED, n_jobs=1,
         )
         order = np.argsort(-r.importances_mean)
         ranking = [
@@ -704,20 +795,31 @@ def log_headline(evaluations: dict) -> None:
 # Main
 # ---------------------------------------------------------------------------
 
-def run_comparison():
+def run_comparison(refresh_market: bool = False):
     logger.info("=" * 60)
     logger.info("Weekly-horizon comparison: price vs price+HL vs price+sent")
     logger.info("=" * 60)
 
     supabase = tpm.init_supabase()
-    panel = tpm.derive_normalized_features(load_panel(supabase))
-    market = tpm.fetch_market_features(panel["date"].min(), panel["date"].max())
+    loaded = load_panel(supabase)
+    panel = tpm.derive_normalized_features(loaded)
+    market = load_market_features(panel["date"].min(), panel["date"].max(),
+                                  refresh_market)
     if market is None:
         logger.error("Market features unavailable; the price arm would not match "
                      "production. Aborting.")
         sys.exit(1)
+    inputs = {
+        "db_panel": {**fingerprint(loaded),
+                     "source": "prices_daily + features_daily, active tickers"},
+        "market_features": {**fingerprint(market),
+                            "first": market["date"].min(), "last": market["date"].max(),
+                            "source": "data/market_features.csv (Yahoo Finance snapshot)"},
+    }
+    logger.info(f"Input fingerprints: DB panel {inputs['db_panel']['sha256'][:16]}, "
+                f"market {inputs['market_features']['sha256'][:16]}")
     panel = panel.merge(market, on="date", how="left")
-    panel = panel.sort_values(["ticker", "date"]).reset_index(drop=True)
+    panel = panel.sort_values(["ticker", "date"], kind="stable").reset_index(drop=True)
     panel = add_range_features(add_targets(panel))
     panel, news_window = add_sentiment_features(panel)
     panel["week"] = pd.to_datetime(panel["date"]).dt.to_period("W-FRI").astype(str)
@@ -782,12 +884,20 @@ def run_comparison():
                 "validation": f"newest {tpm.TUNING_VALIDATION_SHARE:.0%} of each "
                               "fold's training dates; fit rows embargoed before it",
                 "selection": "validation MCC; ties -> higher validation AUC, then "
-                             "earlier grid point",
+                             "the first grid point",
                 "refit": "winner refit on the whole (embargoed) training window",
                 "grids": PARAM_GRIDS,
                 "date_split": "not tuned (random_forest / logistic_regression above)",
             },
+            "determinism": {
+                "seed": SEED,
+                "row_order": "panel stable-sorted by (date, ticker) after loading",
+                "random_forest": "fit with n_jobs=-1, predict with n_jobs=1",
+                "tuning_ties": "first grid point",
+                "market_features": "read from the committed snapshot, not downloaded",
+            },
         },
+        "inputs": inputs,
         "news_window": news_window,
         "runs": {name: {"start": r["start"], "end": r["end"], "feature_sets": r["arms"]}
                  for name, r in runs.items()},
@@ -801,8 +911,12 @@ def run_comparison():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--refresh-market", action="store_true",
+                        help="re-download the market features and rewrite the snapshot")
+    args = parser.parse_args()
     try:
-        run_comparison()
+        run_comparison(refresh_market=args.refresh_market)
     except KeyboardInterrupt:
         logger.info("\nInterrupted by user")
         sys.exit(0)
