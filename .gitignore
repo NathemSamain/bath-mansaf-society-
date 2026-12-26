@@ -1,3 +1,8 @@
 node_modules
 .env
 __pycache__/
+
+# Local Supabase copy: env file, hosted data dumps and DB backups
+.env.localdb
+local_data_dump.sql
+backups/
