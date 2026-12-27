@@ -1,0 +1,542 @@
+{
+  "selection_date": "2026-12-27",
+  "rule": {
+    "seed": 20261224,
+    "n_select": 30,
+    "n_reserve": 10,
+    "min_price": 5.0,
+    "min_median_dollar_volume": 2000000,
+    "volume_window_days": 60,
+    "history_start": "2021-01-04",
+    "news_coverage_used_for_selection": false,
+    "universe_source": "https://en.wikipedia.org/wiki/List_of_S%26P_600_companies"
+  },
+  "universe_size": 603,
+  "excluded_before_draw": {
+    "already_in_stocks_table": [],
+    "share_class_tickers": []
+  },
+  "examined": 45,
+  "rejected": [
+    {
+      "shuffle_rank": 26,
+      "ticker": "AMTM",
+      "company_name": "Amentum",
+      "sector": "Industrials",
+      "industry": "Diversified Support Services",
+      "last_close": 24.93,
+      "median_dollar_volume_60d": 43767518,
+      "first_price_date": "2024-09-24",
+      "reason": "history starts 2024-09-24 (after 2021-01-04)"
+    },
+    {
+      "shuffle_rank": 34,
+      "ticker": "DV",
+      "company_name": "DoubleVerify Holdings Inc.",
+      "sector": "Communication Services",
+      "industry": "Advertising",
+      "last_close": 13.62,
+      "median_dollar_volume_60d": 288620560,
+      "first_price_date": "2026-11-27",
+      "reason": "history starts 2026-11-27 (after 2021-01-04)"
+    },
+    {
+      "shuffle_rank": 38,
+      "ticker": "NE",
+      "company_name": "Noble Corporation",
+      "sector": "Energy",
+      "industry": "Oil & Gas Drilling",
+      "last_close": 41.84,
+      "median_dollar_volume_60d": 47114186,
+      "first_price_date": "2021-06-09",
+      "reason": "history starts 2021-06-09 (after 2021-01-04)"
+    },
+    {
+      "shuffle_rank": 40,
+      "ticker": "CURB",
+      "company_name": "Curbline Properties Corp.",
+      "sector": "Real Estate",
+      "industry": "Retail REITs",
+      "last_close": 29.74,
+      "median_dollar_volume_60d": 36447536,
+      "first_price_date": "2024-09-26",
+      "reason": "history starts 2024-09-26 (after 2021-01-04)"
+    },
+    {
+      "shuffle_rank": 41,
+      "ticker": "CXM",
+      "company_name": "Sprinklr, Inc.",
+      "sector": "Information Technology",
+      "industry": "Application Software",
+      "last_close": 5.83,
+      "median_dollar_volume_60d": 14989544,
+      "first_price_date": "2021-06-23",
+      "reason": "history starts 2021-06-23 (after 2021-01-04)"
+    }
+  ],
+  "selected": [
+    {
+      "shuffle_rank": 1,
+      "ticker": "PRKS",
+      "company_name": "United Parks & Resorts",
+      "sector": "Consumer Discretionary",
+      "industry": "Leisure Facilities",
+      "last_close": 31.89,
+      "median_dollar_volume_60d": 20212246,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 2,
+      "ticker": "AORT",
+      "company_name": "Artivion",
+      "sector": "Health Care",
+      "industry": "Health Care Equipment",
+      "last_close": 21.59,
+      "median_dollar_volume_60d": 10926150,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 3,
+      "ticker": "LEU",
+      "company_name": "Centrus Energy Corp.",
+      "sector": "Energy",
+      "industry": "Coal & Consumable Fuels",
+      "last_close": 79.67,
+      "median_dollar_volume_60d": 77320644,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 4,
+      "ticker": "UFPT",
+      "company_name": "UFP Technologies, Inc.",
+      "sector": "Health Care",
+      "industry": "Health Care Equipment",
+      "last_close": 322.24,
+      "median_dollar_volume_60d": 27850112,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 5,
+      "ticker": "CTS",
+      "company_name": "CTS Corporation",
+      "sector": "Information Technology",
+      "industry": "Electronic Manufacturing Services",
+      "last_close": 60.22,
+      "median_dollar_volume_60d": 11341798,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 6,
+      "ticker": "BLKB",
+      "company_name": "Blackbaud",
+      "sector": "Information Technology",
+      "industry": "Application Software",
+      "last_close": 46.72,
+      "median_dollar_volume_60d": 17095371,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 7,
+      "ticker": "MAN",
+      "company_name": "ManpowerGroup",
+      "sector": "Industrials",
+      "industry": "Human Resource & Employment Services",
+      "last_close": 44.18,
+      "median_dollar_volume_60d": 30334364,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 8,
+      "ticker": "PATK",
+      "company_name": "Patrick Industries, Inc.",
+      "sector": "Consumer Discretionary",
+      "industry": "Automotive Parts & Equipment",
+      "last_close": 79.47,
+      "median_dollar_volume_60d": 38211831,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 9,
+      "ticker": "ALGT",
+      "company_name": "Allegiant Travel Company",
+      "sector": "Industrials",
+      "industry": "Passenger Airlines",
+      "last_close": 84.54,
+      "median_dollar_volume_60d": 37142269,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 10,
+      "ticker": "PTGX",
+      "company_name": "Protagonist Therapeutics, Inc.",
+      "sector": "Health Care",
+      "industry": "Biotechnology",
+      "last_close": 152.44,
+      "median_dollar_volume_60d": 94389614,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 11,
+      "ticker": "CBU",
+      "company_name": "Community Bank System, Inc.",
+      "sector": "Financials",
+      "industry": "Regional Banks",
+      "last_close": 53.61,
+      "median_dollar_volume_60d": 14945724,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 12,
+      "ticker": "PTON",
+      "company_name": "Peloton Interactive, Inc.",
+      "sector": "Consumer Discretionary",
+      "industry": "Leisure Products",
+      "last_close": 5.75,
+      "median_dollar_volume_60d": 44677321,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 13,
+      "ticker": "WK",
+      "company_name": "Workiva",
+      "sector": "Information Technology",
+      "industry": "Application Software",
+      "last_close": 61.84,
+      "median_dollar_volume_60d": 55333218,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 14,
+      "ticker": "XHR",
+      "company_name": "Xenia Hotels & Resorts, Inc.",
+      "sector": "Real Estate",
+      "industry": "Hotel & Resort REITs",
+      "last_close": 19.85,
+      "median_dollar_volume_60d": 17143607,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 15,
+      "ticker": "KNTK",
+      "company_name": "Kinetik Holdings, Inc.",
+      "sector": "Energy",
+      "industry": "Oil & Gas Storage & Transportation",
+      "last_close": 59.14,
+      "median_dollar_volume_60d": 68775841,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 16,
+      "ticker": "ENPH",
+      "company_name": "Enphase Energy",
+      "sector": "Information Technology",
+      "industry": "Semiconductor Materials & Equipment",
+      "last_close": 21.76,
+      "median_dollar_volume_60d": 129263663,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 17,
+      "ticker": "STRA",
+      "company_name": "Strategic Education, Inc.",
+      "sector": "Consumer Discretionary",
+      "industry": "Education Services",
+      "last_close": 50.85,
+      "median_dollar_volume_60d": 18129166,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 18,
+      "ticker": "MSEX",
+      "company_name": "Middlesex Water Company",
+      "sector": "Utilities",
+      "industry": "Water Utilities",
+      "last_close": 55.75,
+      "median_dollar_volume_60d": 7709247,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 19,
+      "ticker": "ZWS",
+      "company_name": "Zurn Elkay Water Solutions Corp.",
+      "sector": "Industrials",
+      "industry": "Industrial Machinery & Supplies & Components",
+      "last_close": 46.28,
+      "median_dollar_volume_60d": 45923134,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 20,
+      "ticker": "DLX",
+      "company_name": "Deluxe Corporation",
+      "sector": "Industrials",
+      "industry": "Commercial Printing",
+      "last_close": 21.78,
+      "median_dollar_volume_60d": 10697849,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 21,
+      "ticker": "AAMI",
+      "company_name": "Acadian Asset Management Inc.",
+      "sector": "Financials",
+      "industry": "Asset Management & Custody Banks",
+      "last_close": 81.84,
+      "median_dollar_volume_60d": 32536672,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 22,
+      "ticker": "JJSF",
+      "company_name": "J&J Snack Foods Corp.",
+      "sector": "Consumer Staples",
+      "industry": "Packaged Foods & Meats",
+      "last_close": 91.44,
+      "median_dollar_volume_60d": 17955821,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 23,
+      "ticker": "LKQ",
+      "company_name": "LKQ Corporation",
+      "sector": "Consumer Discretionary",
+      "industry": "Distributors",
+      "last_close": 19.26,
+      "median_dollar_volume_60d": 66721679,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 24,
+      "ticker": "SPHR",
+      "company_name": "Sphere Entertainment",
+      "sector": "Communication Services",
+      "industry": "Movies & Entertainment",
+      "last_close": 138.67,
+      "median_dollar_volume_60d": 87247626,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 25,
+      "ticker": "VIR",
+      "company_name": "Vir Biotechnology, Inc.",
+      "sector": "Health Care",
+      "industry": "Biotechnology",
+      "last_close": 8.92,
+      "median_dollar_volume_60d": 18575335,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 27,
+      "ticker": "SHO",
+      "company_name": "Sunstone Hotel Investors, Inc.",
+      "sector": "Real Estate",
+      "industry": "Hotel & Resort REITs",
+      "last_close": 12.11,
+      "median_dollar_volume_60d": 26903440,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 28,
+      "ticker": "SHOO",
+      "company_name": "Steven Madden, Ltd.",
+      "sector": "Consumer Discretionary",
+      "industry": "Footwear",
+      "last_close": 30.2,
+      "median_dollar_volume_60d": 51119692,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 29,
+      "ticker": "ALKS",
+      "company_name": "Alkermes plc",
+      "sector": "Health Care",
+      "industry": "Pharmaceuticals",
+      "last_close": 66.95,
+      "median_dollar_volume_60d": 81497597,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 30,
+      "ticker": "STAA",
+      "company_name": "STAAR Surgical Company",
+      "sector": "Health Care",
+      "industry": "Health Care Equipment",
+      "last_close": 25.09,
+      "median_dollar_volume_60d": 13129565,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 31,
+      "ticker": "EFOR",
+      "company_name": "Everforth Inc.",
+      "sector": "Information Technology",
+      "industry": "IT Consulting & Other Services",
+      "last_close": 36.64,
+      "median_dollar_volume_60d": 20180501,
+      "first_price_date": "2020-12-07"
+    }
+  ],
+  "reserves": [
+    {
+      "shuffle_rank": 32,
+      "ticker": "APOG",
+      "company_name": "Apogee Enterprises, Inc.",
+      "sector": "Industrials",
+      "industry": "Building Products",
+      "last_close": 43.21,
+      "median_dollar_volume_60d": 11444377,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 33,
+      "ticker": "PRGO",
+      "company_name": "Perrigo",
+      "sector": "Health Care",
+      "industry": "Pharmaceuticals",
+      "last_close": 16.78,
+      "median_dollar_volume_60d": 30423354,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 35,
+      "ticker": "ROAD",
+      "company_name": "Construction Partners, Inc.",
+      "sector": "Industrials",
+      "industry": "Construction & Engineering",
+      "last_close": 74.03,
+      "median_dollar_volume_60d": 48741254,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 36,
+      "ticker": "RUN",
+      "company_name": "Sunrun",
+      "sector": "Industrials",
+      "industry": "Building Products",
+      "last_close": 8.21,
+      "median_dollar_volume_60d": 63162651,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 37,
+      "ticker": "REX",
+      "company_name": "REX American Resources Corporation",
+      "sector": "Energy",
+      "industry": "Oil & Gas Refining & Marketing",
+      "last_close": 33.86,
+      "median_dollar_volume_60d": 9026220,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 39,
+      "ticker": "USLM",
+      "company_name": "United States Lime & Minerals, Inc.",
+      "sector": "Materials",
+      "industry": "Construction Materials",
+      "last_close": 102.53,
+      "median_dollar_volume_60d": 14137014,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 42,
+      "ticker": "VAC",
+      "company_name": "Marriott Vacations Worldwide",
+      "sector": "Consumer Discretionary",
+      "industry": "Hotels, Resorts & Cruise Lines",
+      "last_close": 124.74,
+      "median_dollar_volume_60d": 40597060,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 43,
+      "ticker": "ACHC",
+      "company_name": "Acadia Healthcare",
+      "sector": "Health Care",
+      "industry": "Health Care Facilities",
+      "last_close": 36.62,
+      "median_dollar_volume_60d": 58074488,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 44,
+      "ticker": "DNOW",
+      "company_name": "NOW Inc",
+      "sector": "Industrials",
+      "industry": "Trading Companies & Distributors",
+      "last_close": 13.55,
+      "median_dollar_volume_60d": 27929462,
+      "first_price_date": "2020-12-07"
+    },
+    {
+      "shuffle_rank": 45,
+      "ticker": "DORM",
+      "company_name": "Dorman Products, Inc.",
+      "sector": "Consumer Discretionary",
+      "industry": "Automotive Parts & Equipment",
+      "last_close": 131.31,
+      "median_dollar_volume_60d": 27126690,
+      "first_price_date": "2020-12-07"
+    }
+  ],
+  "sector_counts": {
+    "Consumer Discretionary": 6,
+    "Health Care": 6,
+    "Information Technology": 5,
+    "Industrials": 4,
+    "Energy": 2,
+    "Financials": 2,
+    "Real Estate": 2,
+    "Utilities": 1,
+    "Consumer Staples": 1,
+    "Communication Services": 1
+  },
+  "limitations": [
+    "Current constituents only: survivorship bias.",
+    "Index membership and prices as of the selection date."
+  ],
+  "news_coverage_last_30d": {
+    "checked_on": "2026-12-27",
+    "counts": {
+      "PRKS": 6,
+      "AORT": 7,
+      "LEU": 50,
+      "UFPT": 4,
+      "CTS": 4,
+      "BLKB": 9,
+      "MAN": 10,
+      "PATK": 8,
+      "ALGT": 27,
+      "PTGX": 15,
+      "CBU": 8,
+      "PTON": 10,
+      "WK": 9,
+      "XHR": 6,
+      "KNTK": 44,
+      "ENPH": 40,
+      "STRA": 9,
+      "MSEX": 12,
+      "ZWS": 9,
+      "DLX": 15,
+      "AAMI": 9,
+      "JJSF": 12,
+      "LKQ": 7,
+      "SPHR": 11,
+      "VIR": 7,
+      "SHO": 13,
+      "SHOO": 11,
+      "ALKS": 42,
+      "STAA": 5,
+      "EFOR": 10,
+      "APOG": 9,
+      "PRGO": 6,
+      "ROAD": 9,
+      "RUN": 17,
+      "REX": 16,
+      "USLM": 2,
+      "VAC": 43,
+      "ACHC": 11,
+      "DNOW": 3,
+      "DORM": 4
+    }
+  }
+}
